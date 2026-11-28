@@ -1,3 +1,4 @@
 node_modules/
 *.png
 *.jpg
+test-conjunto.json   # derivado de registros de visitantes — nao publicar

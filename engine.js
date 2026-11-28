@@ -4,6 +4,9 @@ const fs = require('fs');
 
 const RAW = fs.readFileSync(__dirname + '/pebbles_script.js', 'utf8');
 
+const CE_ORIG = "function ce(e,t,a=10){let l=t[0]-e[0],n=t[1]-e[1];for(let r of L.filter((a=>!a.start||e[0]<a.end[0]&&t[0]>a.start[0]&&t[1]>a.start[1]&&e[1]<a.end[1]))){let i=l,o=n,f=[...e];r.start&&(r.end[0]-e[0]>t[0]-r.start[0]?(i=t[0]-r.start[0],f[0]=r.start[0]):i=r.end[0]-e[0],i>l&&(i=l,f[0]=e[0]),r.end[1]-e[1]>t[1]-r.start[1]?(o=t[1]-r.start[1],f[1]=r.start[1]):o=r.end[1]-e[1],o>n&&(o=n,f[1]=e[1]));for(let e=0;e<=a;e++)for(let t=0;t<=a;t++){if(m.isPointInPath(r.path,f[0]+e*i/a,f[1]+t*o/a))return!0}}return!1}";
+const CE_RAPIDO = "function ce(e,t,a=10){let l=t[0]-e[0],n=t[1]-e[1];for(let _i=L.length-1;_i>=0;_i--){let r=L[_i];if(r.start&&!(e[0]<r.end[0]&&t[0]>r.start[0]&&t[1]>r.start[1]&&e[1]<r.end[1]))continue;let _b=r.__b;if(_b===undefined)_b=r.__b=(r.path&&r.path.getBounds?r.path.getBounds():null);if(_b&&(_b[2]<e[0]||_b[0]>t[0]||_b[3]<e[1]||_b[1]>t[1]))continue;let i=l,o=n,f=[...e];r.start&&(r.end[0]-e[0]>t[0]-r.start[0]?(i=t[0]-r.start[0],f[0]=r.start[0]):i=r.end[0]-e[0],i>l&&(i=l,f[0]=e[0]),r.end[1]-e[1]>t[1]-r.start[1]?(o=t[1]-r.start[1],f[1]=r.start[1]):o=r.end[1]-e[1],o>n&&(o=n,f[1]=e[1]));for(let e=0;e<=a;e++)for(let t=0;t<=a;t++){if(m.isPointInPath(r.path,f[0]+e*i/a,f[1]+t*o/a))return!0}}return!1}";
+
 function patch(s){
   s = s.replace(/^let hash='[^']*'/, "let hash=window.__SEED__");
   s = s.replace(",d=1.294,", ",d=window.__ASPECT__,");
@@ -14,6 +17,24 @@ function patch(s){
     "function o(){i^=i<<13,i^=i>>17,i^=i<<5;var _r=(i<0?1+~i:i)%1e3/1e3;window.__OC__=(window.__OC__|0)+1;var f=window.__FORCED__;return(f&&f[window.__OC__]!==undefined)?f[window.__OC__]:_r}");
   s = s.replace("let Q=[[function", "window.__TRAITS__=Object.assign({},traits);let Q=[[function");
   s = s.replace('[{"palettes":"MemeMaxis"}]', '[{"palettes":(window.__MINT__||"MemeMaxis")}]');   // mint type configurable -> manual picks of the 7 special palettes (HyperMaxis/UltraMaxis/Sgt. Pepe) render with the right palette set
+  // §24 — CONSERTO DO CUSTO QUADRATICO (28/nov/2026). ce() pergunta "ja tem forma aqui?"
+  // amostrando 11x11 pontos e testando contra as formas ja desenhadas. Dois defeitos de custo:
+  //   1. L.filter(...) alocava um array NOVO a cada chamada — sao milhoes de chamadas.
+  //   2. o filtro de caixa so funcionava para as formas que carregam start/end; as outras eram
+  //      testadas SEMPRE, contra tudo. Em Boulderette/Craglet sao milhares de formas sem caixa.
+  // A correcao NAO pode mudar a obra. Ela e segura porque ce() e um PREDICADO PURO: nao sorteia
+  // nada (nao chama o()), nao desenha, nao altera estado, e retorna no PRIMEIRO acerto. Logo
+  // qualquer ordem de varredura e qualquer poda que jamais descarte um acerto devolvem o MESMO
+  // booleano — e byte a byte a mesma arte.
+  //   - poda: Path2D.getBounds() do @napi-rs/canvas devolve limites CONSERVADORES (inclui os
+  //     pontos de controle da curva). Um ponto dentro do path esta dentro desses limites, e os
+  //     pontos amostrados estao sempre dentro do retangulo consultado, entao caixas disjuntas
+  //     nao podem acertar. A comparacao usa < e > estritos: encostar nao e descartado.
+  //   - ordem: varre do mais novo para o mais velho. Num algoritmo de ladrilho o vizinho que
+  //     colide e quase sempre recente, entao o retorno antecipado acontece muito antes.
+  //   - sem alocacao: o filter virou laco com continue.
+  // Provado com test-arte-identica.js: SHA-256 dos pixels crus identico em 8 seixos.
+  s = s.replace(CE_ORIG, CE_RAPIDO);
   return s;
 }
 const PATCHED = patch(RAW);
