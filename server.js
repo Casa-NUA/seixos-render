@@ -226,7 +226,7 @@ btn.addEventListener('click', async function(){ hint.textContent=S.preparing;
 // "just generated". The same template is used to RE-SEND pebbles whose original render failed, sometimes
 // weeks later (see recover-all.js), and telling someone they *just* made something three weeks after
 // their visit reads as careless - especially to a visitor we already failed once. Keep it tenseless.
-function emailHtml(base, key, traits, lang){
+function emailHtml(base, key, traits, lang, screen){   // screen=true: the 1920-px image from the device (not print quality)
   const EN = lang==='en';
   const img = base+'/img/'+key;
   const pal = (traits && traits.Palette) ? (EN ? traits.Palette : (PALETTE_PT[traits.Palette]||traits.Palette)) : '';
@@ -236,7 +236,7 @@ function emailHtml(base, key, traits, lang){
       : [pal?('paleta '+pal):'', sz?('tamanho '+sz):''].filter(Boolean).join(', ')) + ')') : '';
   const t = EN ? {
     h1:'Your Pebble has arrived 🪨',
-    p1:`Thank you for visiting the <strong>Domínio Público gallery</strong> at <strong>Casa NUA</strong> in Formosa, in the heart of São Paulo. You generated a unique Pebble${detail} — it is attached to this e-mail in <strong>high resolution</strong>.`,
+    p1:`Thank you for visiting the <strong>Domínio Público gallery</strong> at <strong>Casa NUA</strong> in Formosa, in the heart of São Paulo. You generated a unique Pebble${detail} — it is attached to this e-mail${screen ? '' : ' in <strong>high resolution</strong>'}.`,
     h2a:'What you just created',
     p2:`<strong>Pebbles</strong> is a generative <strong>on-chain</strong> artwork by <strong>Zeblocks</strong>, in the <strong>public domain (CC0)</strong> — free for anyone to use, remix, print, and build upon, without asking permission. The algorithm that draws each Pebble lives on the Ethereum blockchain, and each combination is unique. The <strong>1,000 Pebbles</strong> you saw in the exhibition are the original NFTs, but the algorithm allows the creation of <strong>infinite</strong> new works like the one you just created, always unique!`,
     h2b:'About Casa NUA',
@@ -247,7 +247,7 @@ function emailHtml(base, key, traits, lang){
     imgAlt:'Your Pebble'
   } : {
     h1:'Seu Seixo chegou 🪨',
-    p1:`Obrigado por visitar a <strong>galeria Domínio Público</strong> da <strong>Casa NUA</strong> na Formosa, no coração de São Paulo. Você gerou um Seixo único${detail} — ele está em <strong>alta resolução</strong> em anexo neste e-mail.`,
+    p1:`Obrigado por visitar a <strong>galeria Domínio Público</strong> da <strong>Casa NUA</strong> na Formosa, no coração de São Paulo. Você gerou um Seixo único${detail} — ele está em anexo neste e-mail${screen ? '' : ' em <strong>alta resolução</strong>'}.`,
     h2a:'O que você acabou de criar',
     p2:`<strong>Seixos (Pebbles)</strong> é uma obra generativa <strong>on-chain</strong> de <strong>Zeblocks</strong>, em <strong>domínio público (CC0)</strong> — livre para qualquer pessoa usar, remixar, imprimir e construir em cima, sem pedir permissão. O algoritmo que desenha cada Seixo vive na blockchain Ethereum, e cada combinação é única. As <strong>1.000 Pebbles</strong> que você viu na exposição são os NFTs originais, mas o algoritmo permite a criação de <strong>infinitas</strong> novas obras como a que você acabou de criar, sempre únicas!`,
     h2b:'Sobre a Casa NUA',
@@ -272,6 +272,35 @@ function emailHtml(base, key, traits, lang){
   <p style="margin-top:18px">🔗 <a href="https://dominiopublico.nua.casa" style="color:#9a8038">dominiopublico.nua.casa</a> &nbsp;·&nbsp; <a href="https://6529.io" style="color:#9a8038">6529.io</a></p>
   <p style="font-size:12px;color:#9b9b9b;margin-top:26px;border-top:1px solid #eee;padding-top:14px">${t.foot}</p>
 </div>`;
+}
+
+// ---- /email-img helpers ----
+function readBodyLimited(req, max){ return new Promise((resolve)=>{ const parts=[]; let n=0, over=false;
+  req.on('data', c => { if (over) return; n += c.length; if (n > max) { over = true; resolve(null); try { req.destroy(); } catch(e){} return; } parts.push(c); });
+  req.on('end', () => { if (over) return; try { resolve(JSON.parse(Buffer.concat(parts).toString('utf8') || '{}')); } catch(e){ resolve({}); } }); }); }
+// Rate limits (in memory; a restart forgets them, which is fine): per IP 8 per hour, per address 4 per
+// day, and 400 per day overall - far above a gallery day, low enough that the route can't become a spam cannon.
+const RATE = { ip:new Map(), to:new Map(), day:{ d:'', n:0 } };
+function rateRecent(map, k, ms){ const now=Date.now(); const a=(map.get(k)||[]).filter(t=>now-t<ms); map.set(k,a); return a.length; }
+function rateCheck(ip, to){ const d=new Date().toISOString().slice(0,10); if (RATE.day.d!==d) RATE.day={ d, n:0 };
+  if (RATE.day.n >= 400) return 'day'; if (rateRecent(RATE.ip, ip, 3600e3) >= 8) return 'ip'; if (rateRecent(RATE.to, to, 86400e3) >= 4) return 'to'; return null; }
+function rateNote(ip, to){ const now=Date.now(); RATE.day.n++; (RATE.ip.get(ip)||RATE.ip.set(ip,[]).get(ip)).push(now); (RATE.to.get(to)||RATE.to.set(to,[]).get(to)).push(now); }
+// One verification child at a time (each ~250 MB); up to 10 waiting, beyond that answer "busy".
+let verifyChain = Promise.resolve(), verifyWaiting = 0;
+function verifyUpload(job){
+  if (verifyWaiting >= 10) return Promise.reject(new Error('verify queue full'));
+  verifyWaiting++;
+  const p = verifyChain.then(() => new Promise((resolve, reject) => {
+    const c = fork(path.join(__dirname, 'verifica.js'), [], { env: Object.assign({}, process.env, { MALLOC_ARENA_MAX: '2' }) });
+    const killer = setTimeout(() => { try { c.kill('SIGKILL'); } catch(e){} }, 60000);
+    let got = null;
+    c.on('message', m => { got = m; });
+    c.on('exit', () => { clearTimeout(killer); got ? resolve(got) : reject(new Error('verify child died')); });
+    c.on('error', e => { clearTimeout(killer); reject(e); });
+    c.send(job);
+  }));
+  verifyChain = p.catch(()=>{}).then(()=>{ verifyWaiting--; });
+  return p;
 }
 
 const server = http.createServer(async (req, res) => {
@@ -342,6 +371,56 @@ const server = http.createServer(async (req, res) => {
     if (!key) return htmlRes(res, 404, '<body style="background:#0c0c0e;color:#ccc;font-family:sans-serif;text-align:center;padding:60px">Seixo não encontrado.</body>');
     return htmlRes(res, 200, viewPage(baseUrl(req), key, traitsFor(key)));   // page polls /status until ready
   }
+
+  // E-MAIL OF A PEBBLE DRAWN ON THE VISITOR'S DEVICE (Dec 2026). Since 2 Dec pebbles are generated in the
+  // visitor's browser (seixos.nua.casa); this 512 MB instance can no longer render full size. The device
+  // uploads its own 1920-px-tall JPEG (screen/e-mail quality, deliberately not print quality) together
+  // with {hash, genome, mint}. Before mailing it we redraw that pebble tiny in a child (verifica.js) and
+  // compare, so this route can't be used to mail arbitrary images to arbitrary people. Plus rate limits.
+  if (u.pathname === '/email-img' && req.method === 'POST') {
+    try {
+      const ip = String(req.headers['x-forwarded-for']||'').split(',')[0].trim() || req.socket.remoteAddress || '?';
+      const b = await readBodyLimited(req, 6*1024*1024);
+      if (!b) return json(res, 413, { error:'too large' });
+      const to = String(b.to||'').trim();
+      if (!to || to.length > 200 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return json(res, 400, { error:'valid "to" required' });
+      if (!b.hash || !b.genome || typeof b.jpeg !== 'string') return json(res, 400, { error:'hash, genome and jpeg required' });
+      if (!RESEND_KEY) return json(res, 503, { error:'email not configured' });
+      const lim = rateCheck(ip, to.toLowerCase());
+      if (lim) { process.stderr.write('[email-img] rate '+lim+'\n'); return json(res, 429, { error:'rate', which:lim }); }
+      const buf = Buffer.from(b.jpeg.replace(/^data:image\/jpeg;base64,/, ''), 'base64');
+      if (buf.length < 20000 || buf.length > 4.5*1024*1024 || buf[0]!==0xFF || buf[1]!==0xD8 || buf[2]!==0xFF) return json(res, 400, { error:'not a jpeg' });
+      const key = crypto.randomBytes(8).toString('hex') + '.jpg';
+      logRec({ type:'email', src:'device', key, email:to, hash:b.hash, genome:b.genome, mint:b.mint||'MemeMaxis', lang:b.lang||null });   // recovery record first, as before
+      const tmp = path.join(STORE, key + '.up');
+      fs.writeFileSync(tmp, buf);
+      let v;
+      try { v = await verifyUpload({ file:tmp, hash:b.hash, genome:b.genome, mint:b.mint||'MemeMaxis' }); }
+      catch (e) { try { fs.unlinkSync(tmp); } catch(_){} process.stderr.write('[email-img] verify '+String(e&&e.message||e)+'\n'); return json(res, 503, { error:'busy' }); }
+      const okShape = v.ok && v.w === 1483 && v.h === 1920;
+      const okArt = v.ok && v.cd <= 30 && (v.lc >= 0.15 || v.kc >= 0.45);
+      process.stderr.write('[email-img] '+key+' '+(v.ok ? (v.w+'x'+v.h+' cd='+v.cd.toFixed(1)+' lc='+v.lc.toFixed(2)+' kc='+v.kc.toFixed(2)) : v.error)+' -> '+(okShape&&okArt?'OK':'REJECT')+'\n');
+      if (!okShape || !okArt) { try { fs.unlinkSync(tmp); } catch(_){} logRec({ type:'email-rejected', key, reason: v.ok ? { w:v.w, h:v.h, cd:v.cd, lc:v.lc, kc:v.kc } : v.error }); return json(res, 422, { error:'image does not match this pebble' }); }
+      fs.renameSync(tmp, path.join(STORE, key));
+      const seq = nextSeq(), createdAt = new Date().toISOString();
+      try { fs.writeFileSync(path.join(STORE, key+'.json'), JSON.stringify({ traits:v.traits, w:v.w, h:v.h, seq, createdAt, src:'device' })); } catch(e){}
+      rateNote(ip, to.toLowerCase());
+      const base = baseUrl(req);
+      const r = await fetch('https://api.resend.com/emails', { method:'POST',
+        headers:{ 'authorization':'Bearer '+RESEND_KEY, 'content-type':'application/json' },
+        body: JSON.stringify({ from: FROM_EMAIL, to, subject: (b.lang==='en' ? 'Your Pebble — Casa NUA · Domínio Público' : 'Seu Seixo — Casa NUA · Domínio Público'),
+          html: emailHtml(base, key, v.traits, b.lang, true), attachments: [{ filename: fileNameFor(key), content: buf.toString('base64') }] }) });
+      const j = await r.json().catch(()=>({}));
+      if (!r.ok) { process.stderr.write('[email-img] resend fail '+JSON.stringify(j)+'\n'); return json(res, 502, { error:'resend failed' }); }
+      try { fs.appendFileSync(VISITORS_FILE, JSON.stringify({ ts:new Date().toISOString(), createdAt, seq, key, email:to,
+        palette:(v.traits&&v.traits.Palette)||null, size:(v.traits&&v.traits.Size)||null, filename:fileNameFor(key), src:'device' })+'\n'); }
+      catch(e){ process.stderr.write('[visitors] '+String(e)+'\n'); }
+      return json(res, 200, { ok:true });
+    } catch (e) { process.stderr.write('[email-img] ERROR '+String(e&&e.stack||e)+'\n'); return json(res, 500, { error:'internal' }); }
+  }
+
+  // The old server-render routes would now run this 512 MB instance out of memory: closed.
+  if ((u.pathname === '/render' || u.pathname === '/email') && req.method === 'POST') return json(res, 410, { error:'pebbles are now drawn on the device; use /email-img' });
 
   if (u.pathname === '/render' && req.method === 'POST') {
     try { const b = await readBody(req);
