@@ -278,13 +278,14 @@ function emailHtml(base, key, traits, lang, screen){   // screen=true: the 1920-
 function readBodyLimited(req, max){ return new Promise((resolve)=>{ const parts=[]; let n=0, over=false;
   req.on('data', c => { if (over) return; n += c.length; if (n > max) { over = true; resolve(null); try { req.destroy(); } catch(e){} return; } parts.push(c); });
   req.on('end', () => { if (over) return; try { resolve(JSON.parse(Buffer.concat(parts).toString('utf8') || '{}')); } catch(e){ resolve({}); } }); }); }
-// Rate limits (in memory; a restart forgets them, which is fine): per IP 8 per hour, per address 4 per
-// day, and 400 per day overall - far above a gallery day, low enough that the route can't become a spam cannon.
+// Rate limits (in memory; a restart forgets them, which is fine). NO per-IP limit (Hugo, 2 Dec): at a
+// design fair hundreds of visitors share one venue Wi-Fi and one iPad, so an IP says nothing. Per address
+// 4 per day, and 2000 per day overall so the route can't become a spam cannon.
 const RATE = { ip:new Map(), to:new Map(), day:{ d:'', n:0 } };
 function rateRecent(map, k, ms){ const now=Date.now(); const a=(map.get(k)||[]).filter(t=>now-t<ms); map.set(k,a); return a.length; }
 function rateCheck(ip, to){ const d=new Date().toISOString().slice(0,10); if (RATE.day.d!==d) RATE.day={ d, n:0 };
-  if (RATE.day.n >= 400) return 'day'; if (rateRecent(RATE.ip, ip, 3600e3) >= 8) return 'ip'; if (rateRecent(RATE.to, to, 86400e3) >= 4) return 'to'; return null; }
-function rateNote(ip, to){ const now=Date.now(); RATE.day.n++; (RATE.ip.get(ip)||RATE.ip.set(ip,[]).get(ip)).push(now); (RATE.to.get(to)||RATE.to.set(to,[]).get(to)).push(now); }
+  if (RATE.day.n >= 2000) return 'day'; if (rateRecent(RATE.to, to, 86400e3) >= 4) return 'to'; return null; }
+function rateNote(ip, to){ const now=Date.now(); RATE.day.n++; (RATE.to.get(to)||RATE.to.set(to,[]).get(to)).push(now); }
 // One verification child at a time (each ~250 MB); up to 10 waiting, beyond that answer "busy".
 let verifyChain = Promise.resolve(), verifyWaiting = 0;
 function verifyUpload(job){
