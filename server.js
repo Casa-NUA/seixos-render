@@ -279,6 +279,12 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { cors(res); res.writeHead(204); return res.end(); }
   if (u.pathname === '/health' || u.pathname === '/') return json(res, 200, { ok:true, service:'seixos-render', defaultH:DEFAULT_H, active, queued:queue.length });
 
+  if (u.pathname === '/site/kiosk.js') {                              // the kiosk itself: seixos.nua.casa's Carrd holds only a fixed loader that pulls this file
+    try { const body = fs.readFileSync(path.join(__dirname,'site','kiosk.js'));
+      cors(res); res.writeHead(200, {'content-type':'application/javascript; charset=utf-8','cache-control':'public, max-age=60'}); return res.end(body); }
+    catch(e){ res.writeHead(404); return res.end('not found'); }
+  }
+
   if (u.pathname === '/ig-qr.png') {                                  // Instagram QR (Casa NUA) — used in the onboarding e-mail
     try { cors(res); res.writeHead(200, {'content-type':'image/png','cache-control':'public, max-age=86400'});
       return fs.createReadStream(path.join(__dirname,'ig-qr.png')).pipe(res); }
