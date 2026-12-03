@@ -17,7 +17,7 @@ const PUBLIC_URL= (process.env.PUBLIC_URL || '').replace(/\/$/, '');
 const RESEND_KEY= process.env.RESEND_API_KEY || '';
 const ADMIN_TOKEN= process.env.ADMIN_TOKEN || '';                      // protects /visitors export (visitor e-mails = personal data)
 const FROM_EMAIL= process.env.FROM_EMAIL || 'Seixos <onboarding@resend.dev>';
-const REPLY_TO  = process.env.REPLY_TO || '';                         // where visitors' replies go (orders for prints/frames); the sender's domain receives no mail
+const REPLY_TO  = process.env.REPLY_TO || 'Casa NUA <arte@nua.casa>';                         // where visitors' replies go (orders for prints/frames); the sender's domain receives no mail
 const TTL_HOURS = parseInt(process.env.TTL_HOURS || '0', 10);          // 0 = keep forever (archive)
 const MAX_CONC  = parseInt(process.env.MAX_CONCURRENT || '1', 10);     // parallel renders (each ~6-9GB at 4K). 1 = safe on 16GB; bump via env if needed.
 const HEAP_MB   = parseInt(process.env.WORKER_HEAP_MB || '7000', 10);  // V8 heap cap per render worker (4K needs a lot)
@@ -246,7 +246,7 @@ function emailHtml(base, key, traits, lang, screen, codigo){   // screen=true: t
     h2o:'Want it printed or framed?',
     po:`Just <strong>reply to this e-mail</strong>, any time, if you would like to order a <strong>print</strong> or a <strong>framed piece</strong> of your Pebble, or if you would like us to generate another one for you.${cod ? ' Mention the code '+cod+'.' : ''} We will get back to you.`,
     h2a:'What you just created',
-    p2:`<strong>Pebbles</strong> is a generative <strong>on-chain</strong> artwork by <strong>Zeblocks</strong>, in the <strong>public domain (CC0)</strong>: free for anyone to use, remix, print and build upon, without asking permission. The algorithm that draws each Pebble lives on the Ethereum blockchain. The <strong>1,000 original Pebbles</strong> are NFTs, but the algorithm can create <strong>infinite</strong> new works like yours, each one unique.`,
+    p2:`<strong>Pebbles</strong> is a generative <strong>on-chain</strong> artwork by <strong>Zeblocks</strong>, in the <strong>public domain (CC0)</strong>: free for anyone to use, remix and build upon, without asking permission. The algorithm that draws each Pebble lives on the Ethereum blockchain. The <strong>1,000 original Pebbles</strong> are NFTs, but the algorithm can create <strong>infinite</strong> new works like yours, each one unique.`,
     h2b:'About Casa NUA',
     p3:`Casa NUA is a decentralized digital art museum in São Paulo. Its <strong>Galeria Domínio Público</strong> shows only <strong>CC0</strong> NFT art, in partnership with the <strong>6529</strong> network, a movement for truly decentralized, public-domain art and ownership.`,
     h2c:'Follow Casa NUA on Instagram',
@@ -261,7 +261,7 @@ function emailHtml(base, key, traits, lang, screen, codigo){   // screen=true: t
     h2o:'Quer o seu Seixo impresso ou emoldurado?',
     po:`É só <strong>responder a este e-mail</strong>, a qualquer momento, se quiser encomendar uma <strong>impressão</strong> ou um <strong>quadro</strong> do seu Seixo, ou se quiser que a gente gere outro para você.${cod ? ' Informe o código '+cod+'.' : ''} Entraremos em contato.`,
     h2a:'O que você acabou de criar',
-    p2:`<strong>Seixos (Pebbles)</strong> é uma obra generativa <strong>on-chain</strong> de <strong>Zeblocks</strong>, em <strong>domínio público (CC0)</strong>: livre para qualquer pessoa usar, remixar, imprimir e construir em cima, sem pedir permissão. O algoritmo que desenha cada Seixo vive na blockchain Ethereum. As <strong>1.000 Pebbles originais</strong> são NFTs, mas o algoritmo permite criar <strong>infinitas</strong> obras novas como a sua, sempre únicas.`,
+    p2:`<strong>Seixos (Pebbles)</strong> é uma obra generativa <strong>on-chain</strong> de <strong>Zeblocks</strong>, em <strong>domínio público (CC0)</strong>: livre para qualquer pessoa usar, remixar e construir em cima, sem pedir permissão. O algoritmo que desenha cada Seixo vive na blockchain Ethereum. As <strong>1.000 Pebbles originais</strong> são NFTs, mas o algoritmo permite criar <strong>infinitas</strong> obras novas como a sua, sempre únicas.`,
     h2b:'Sobre a Casa NUA',
     p3:`A Casa NUA é um museu de arte digital descentralizada em São Paulo. Na <strong>Galeria Domínio Público</strong> exibimos exclusivamente arte NFT em <strong>CC0</strong>, em parceria com a rede <strong>6529</strong>, um movimento por arte e propriedade verdadeiramente descentralizadas e de domínio público.`,
     h2c:'Siga a Casa NUA no Instagram',
