@@ -16,7 +16,9 @@ const STORE     = process.env.STORE_DIR || path.join(os.tmpdir(), 'seixos');
 const PUBLIC_URL= (process.env.PUBLIC_URL || '').replace(/\/$/, '');
 const RESEND_KEY= process.env.RESEND_API_KEY || '';
 const ADMIN_TOKEN= process.env.ADMIN_TOKEN || '';                      // protects /visitors export (visitor e-mails = personal data)
-const FROM_EMAIL= process.env.FROM_EMAIL || 'Seixos <onboarding@resend.dev>';
+// Remetente: arte@nua.casa (domínio nua.casa verificado no Resend em dez 2026). SEIXOS_FROM troca sem mexer no código;
+// a env antiga FROM_EMAIL (arte@dominiopublico…) fica ignorada de propósito.
+const FROM_EMAIL= process.env.SEIXOS_FROM || 'Casa NUA <arte@nua.casa>';
 const REPLY_TO  = process.env.REPLY_TO || 'Casa NUA <arte@nua.casa>';                         // where visitors' replies go (orders for prints/frames); the sender's domain receives no mail
 const TTL_HOURS = parseInt(process.env.TTL_HOURS || '0', 10);          // 0 = keep forever (archive)
 const MAX_CONC  = parseInt(process.env.MAX_CONCURRENT || '1', 10);     // parallel renders (each ~6-9GB at 4K). 1 = safe on 16GB; bump via env if needed.
