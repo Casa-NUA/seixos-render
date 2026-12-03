@@ -286,6 +286,27 @@ function rateRecent(map, k, ms){ const now=Date.now(); const a=(map.get(k)||[]).
 function rateCheck(ip, to){ const d=new Date().toISOString().slice(0,10); if (RATE.day.d!==d) RATE.day={ d, n:0 };
   if (RATE.day.n >= 2000) return 'day'; if (rateRecent(RATE.to, to, 86400e3) >= 10) return 'to'; return null; }
 function rateNote(ip, to){ const now=Date.now(); RATE.day.n++; (RATE.to.get(to)||RATE.to.set(to,[]).get(to)).push(now); }
+// ---- /gerado: every pebble drawn on a visitor's device (Dec 2026) ----
+// The pebble is drawn in the visitor's browser, so without this the server only learns of the ones that
+// get e-mailed. {hash, genome, mint} fully determine a pebble (fixed aspect), so this log is enough to
+// redraw ANY of them later at 8K/16K for print. No personal data. '_' prefix: never served publicly.
+const GERADOS_FILE = path.join(STORE, '_gerados.jsonl');
+const GERADO = { d:'', n:0, seen:new Set() };
+function geradoLimpo(b){
+  if (!b || typeof b !== 'object') return null;
+  const hash = String(b.hash||''); if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) return null;
+  const ev = b.ev === 'salvo' ? 'salvo' : (b.ev === 'gerado' ? 'gerado' : null); if (!ev) return null;
+  const mint = String(b.mint||'MemeMaxis'); if (!/^[A-Za-z0-9 .'\-]{1,32}$/.test(mint)) return null;
+  if (!b.genome || typeof b.genome !== 'object') return null;
+  const genome = {}; let n = 0;
+  for (const k of Object.keys(b.genome)) { if (!/^\d{1,2}$/.test(k) || ++n > 16) return null; const v = Number(b.genome[k]); if (!isFinite(v) || v < 0 || v > 1) return null; genome[k] = v; }
+  const out = { ev, hash, genome, mint };
+  if (b.traits && typeof b.traits === 'object') { const t = {}; let m = 0;
+    for (const k of Object.keys(b.traits)) { if (++m > 16) break; const v = b.traits[k]; if (/^[A-Za-z ]{1,20}$/.test(k) && (typeof v === 'string' || typeof v === 'number')) t[k] = String(v).slice(0,40); }
+    out.traits = t; }
+  if (ev === 'salvo') { const h = parseInt(b.h,10); if (h > 0 && h <= 20000) out.h = h; }
+  return out;
+}
 // One verification child at a time (each ~250 MB); up to 10 waiting, beyond that answer "busy".
 let verifyChain = Promise.resolve(), verifyWaiting = 0;
 function verifyUpload(job){
@@ -331,6 +352,26 @@ const server = http.createServer(async (req, res) => {
       let dt=''; try { dt = new Date(r.createdAt||r.ts).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}); } catch(e){ dt=r.createdAt||r.ts||''; }
       rows.push([esc(r.seq), esc(dt), esc(r.email), esc(r.palette), esc(r.size), esc(r.filename), esc(r.key)].join(',')); }
     cors(res); res.writeHead(200, {'content-type':'text/csv; charset=utf-8'}); return res.end('\ufeff'+rows.join('\n'));
+  }
+
+  if (u.pathname === '/gerado' && req.method === 'POST') {           // logged by the kiosk after every pebble it draws or saves (sendBeacon, text/plain)
+    const b = await readBodyLimited(req, 4096);
+    const r = geradoLimpo(b);
+    if (!r) return json(res, 400, { error:'bad' });
+    const d = new Date().toISOString().slice(0,10);
+    if (GERADO.d !== d) { GERADO.d = d; GERADO.n = 0; GERADO.seen = new Set(); }
+    const sig = r.ev + '|' + r.hash + '|' + JSON.stringify(r.genome) + '|' + r.mint;
+    if (GERADO.seen.has(sig)) return json(res, 200, { ok:true, dup:true });
+    if (GERADO.n >= 50000) return json(res, 429, { error:'day' });
+    GERADO.seen.add(sig); GERADO.n++;
+    try { fs.appendFileSync(GERADOS_FILE, JSON.stringify(Object.assign({ ts:new Date().toISOString() }, r))+'\n'); }
+    catch(e){ process.stderr.write('[gerado] '+String(e)+'\n'); return json(res, 500, { error:'write' }); }
+    return json(res, 200, { ok:true });
+  }
+  if (u.pathname === '/gerados.jsonl') {                              // PROTECTED export (token): every pebble drawn on a device, to redraw for print
+    if (!ADMIN_TOKEN || u.searchParams.get('token') !== ADMIN_TOKEN) { cors(res); res.writeHead(403); return res.end('forbidden'); }
+    let txt=''; try { txt = fs.readFileSync(GERADOS_FILE,'utf8'); } catch(e){}
+    cors(res); res.writeHead(200,{'content-type':'application/x-ndjson; charset=utf-8'}); return res.end(txt);
   }
 
   if (u.pathname === '/renders.jsonl') {                              // PROTECTED recovery export (token) \u2014 every render + e-mail request incl. the ones whose render FAILED
