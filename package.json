@@ -4,7 +4,14 @@
   "private": true,
   "description": "High-resolution server renderer for the on-chain Pebbles algorithm (Casa NUA / Seixos).",
   "main": "server.js",
-  "scripts": { "start": "node server.js" },
-  "engines": { "node": ">=18" },
-  "dependencies": { "@napi-rs/canvas": "1.0.11" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "1.0.11",
+    "@simplewebauthn/server": "13.3.3"
+  }
 }

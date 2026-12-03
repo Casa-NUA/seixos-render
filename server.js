@@ -121,7 +121,7 @@ function waitForKey(key, timeoutMs){ return new Promise((resolve,reject)=>{ cons
     setTimeout(chk, 1500); })(); }); }
 
 const sanitize = k => String(k||'').replace(/[^a-z0-9.]/g,'');
-function cors(res){ res.setHeader('Access-Control-Allow-Origin','*'); res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS'); res.setHeader('Access-Control-Allow-Headers','content-type'); }
+function cors(res){ res.setHeader('Access-Control-Allow-Origin','*'); res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS'); res.setHeader('Access-Control-Allow-Headers','content-type,x-sessao'); }
 function json(res, code, obj){ cors(res); res.writeHead(code, {'content-type':'application/json'}); res.end(JSON.stringify(obj)); }
 function htmlRes(res, code, body){ cors(res); res.writeHead(code, {'content-type':'text/html; charset=utf-8'}); res.end(body); }
 function readBody(req){ return new Promise((resolve)=>{ let b=''; req.on('data',c=>b+=c); req.on('end',()=>{ try{ resolve(JSON.parse(b||'{}')); }catch(e){ resolve({}); } }); }); }
@@ -366,9 +366,11 @@ function verifyUpload(job){
   return p;
 }
 
+let PAINEL = null;
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   if (req.method === 'OPTIONS') { cors(res); res.writeHead(204); return res.end(); }
+  if (u.pathname.startsWith('/painel/') || u.pathname.startsWith('/th/')) { if (!PAINEL) PAINEL = require('./painel.js')({ STORE, ADMIN_TOKEN, RESEND_KEY, FROM_EMAIL, REPLY_TO, VISITORS_FILE, json, cors, readBodyLimited, emailHtml, nextSeq, codigoPara, geradoLimpo, logRec, get base(){ return PUBLIC_URL || 'https://seixos-render.onrender.com'; } }); if (await PAINEL(req, res, u)) return; }
   if (u.pathname === '/health' || u.pathname === '/') return json(res, 200, { ok:true, service:'seixos-render', defaultH:DEFAULT_H, active, queued:queue.length });
 
   if (u.pathname === '/site/kiosk.js') {                              // the kiosk itself: seixos.nua.casa's Carrd holds only a fixed loader that pulls this file
@@ -396,9 +398,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (u.pathname === '/gerado' && req.method === 'POST') {           // logged by the kiosk after every pebble it draws or saves (sendBeacon, text/plain)
-    const b = await readBodyLimited(req, 4096);
+    const b = await readBodyLimited(req, 96*1024);
     const r = geradoLimpo(b);
     if (!r) return json(res, 400, { error:'bad' });
+    if (b.th) require('./painel.js').gravaMiniatura(STORE, r, b.th);
     const d = new Date().toISOString().slice(0,10);
     if (GERADO.d !== d) { GERADO.d = d; GERADO.n = 0; GERADO.seen = new Set(); }
     const sig = r.ev + '|' + r.hash + '|' + JSON.stringify(r.genome) + '|' + r.mint;
