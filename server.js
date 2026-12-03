@@ -412,6 +412,29 @@ const server = http.createServer(async (req, res) => {
     catch(e){ process.stderr.write('[gerado] '+String(e)+'\n'); return json(res, 500, { error:'write' }); }
     return json(res, 200, { ok:true });
   }
+  // Manutenção (token no cabeçalho x-admin): apaga de _gerados.jsonl os Seixos que só foram GERADOS antes de `ate`
+  // (sem código, sem salvamento, sem e-mail) — os sorteados ao abrir a página antes de 3 dez. ?simular=1 só conta.
+  // Guarda cópia completa em _gerados.bak-<data>.jsonl antes de reescrever.
+  if (u.pathname === '/admin/limpar-sem-codigo' && req.method === 'POST') {
+    if (!ADMIN_TOKEN || String(req.headers['x-admin']||'') !== ADMIN_TOKEN) return json(res, 403, { error:'forbidden' });
+    const ate = String(u.searchParams.get('ate')||''); if (!/^\d{4}-\d\d-\d\dT/.test(ate)) return json(res, 400, { error:'ate' });
+    const ler = f => { try { return fs.readFileSync(f,'utf8').split('\n').filter(Boolean); } catch(e){ return []; } };
+    const sig = r => r.hash + '|' + JSON.stringify(r.genome) + '|' + (r.mint||'MemeMaxis');
+    const manter = new Set();
+    for (const l of ler(CODIGOS_FILE)) { try { manter.add(sig(JSON.parse(l))); } catch(e){} }
+    for (const l of ler(RENDERS_FILE)) { try { const r = JSON.parse(l); if (r.type==='email' && r.hash && r.genome) manter.add(sig(r)); } catch(e){} }
+    const linhas = ler(GERADOS_FILE), porSig = {};
+    for (const l of linhas) { try { const r = JSON.parse(l); (porSig[sig(r)] = porSig[sig(r)] || []).push(r); } catch(e){} }
+    const apagar = new Set();
+    for (const [k, rs] of Object.entries(porSig)) if (!manter.has(k) && rs.every(r => r.ev === 'gerado' && !r.codigo && r.ts < ate)) apagar.add(k);
+    const fica = linhas.filter(l => { try { return !apagar.has(sig(JSON.parse(l))); } catch(e){ return true; } });
+    if (u.searchParams.get('simular') !== '1') {
+      fs.copyFileSync(GERADOS_FILE, path.join(STORE, '_gerados.bak-' + new Date().toISOString().replace(/[:.]/g,'-') + '.jsonl'));
+      fs.writeFileSync(GERADOS_FILE + '.tmp', fica.join('\n') + (fica.length ? '\n' : '')); fs.renameSync(GERADOS_FILE + '.tmp', GERADOS_FILE);
+      for (const k of apagar) { const id = 's' + crypto.createHash('sha256').update(k).digest('hex').slice(0,12); try { fs.unlinkSync(path.join(STORE, '_th', id + '.jpg')); } catch(e){} }
+    }
+    return json(res, 200, { seixosApagados: apagar.size, linhasAntes: linhas.length, linhasDepois: fica.length, simulado: u.searchParams.get('simular') === '1' });
+  }
   if (u.pathname === '/gerados.jsonl') {                              // PROTECTED export (token): every pebble drawn on a device, to redraw for print
     if (!ADMIN_TOKEN || u.searchParams.get('token') !== ADMIN_TOKEN) { cors(res); res.writeHead(403); return res.end('forbidden'); }
     let txt=''; try { txt = fs.readFileSync(GERADOS_FILE,'utf8'); } catch(e){}
