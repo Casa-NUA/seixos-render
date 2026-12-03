@@ -505,7 +505,7 @@ const server = http.createServer(async (req, res) => {
       const base = baseUrl(req);
       const r = await fetch('https://api.resend.com/emails', { method:'POST',
         headers:{ 'authorization':'Bearer '+RESEND_KEY, 'content-type':'application/json' },
-        body: JSON.stringify({ from: FROM_EMAIL, to, subject: (b.lang==='en' ? 'Your Pebble'+(cod?' '+cod:'')+' — Casa NUA at Futuro Mercado' : 'Seu Seixo'+(cod?' '+cod:'')+' — Casa NUA no Futuro Mercado'),
+        body: JSON.stringify({ from: FROM_EMAIL, to, subject: (b.lang==='en' ? 'Your Pebble — Casa NUA' : 'Seu Seixo — Casa NUA'),
           ...(REPLY_TO ? { reply_to: REPLY_TO } : {}),
           html: emailHtml(base, key, v.traits, b.lang, true, cod), attachments: [{ filename: fileNameFor(key), content: buf.toString('base64') }] }) });
       const j = await r.json().catch(()=>({}));
