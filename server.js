@@ -280,11 +280,11 @@ function readBodyLimited(req, max){ return new Promise((resolve)=>{ const parts=
   req.on('end', () => { if (over) return; try { resolve(JSON.parse(Buffer.concat(parts).toString('utf8') || '{}')); } catch(e){ resolve({}); } }); }); }
 // Rate limits (in memory; a restart forgets them, which is fine). NO per-IP limit (Hugo, 2 Dec): at a
 // design fair hundreds of visitors share one venue Wi-Fi and one iPad, so an IP says nothing. Per address
-// 4 per day, and 2000 per day overall so the route can't become a spam cannon.
+// 10 per day, and 2000 per day overall so the route can't become a spam cannon.
 const RATE = { ip:new Map(), to:new Map(), day:{ d:'', n:0 } };
 function rateRecent(map, k, ms){ const now=Date.now(); const a=(map.get(k)||[]).filter(t=>now-t<ms); map.set(k,a); return a.length; }
 function rateCheck(ip, to){ const d=new Date().toISOString().slice(0,10); if (RATE.day.d!==d) RATE.day={ d, n:0 };
-  if (RATE.day.n >= 2000) return 'day'; if (rateRecent(RATE.to, to, 86400e3) >= 4) return 'to'; return null; }
+  if (RATE.day.n >= 2000) return 'day'; if (rateRecent(RATE.to, to, 86400e3) >= 10) return 'to'; return null; }
 function rateNote(ip, to){ const now=Date.now(); RATE.day.n++; (RATE.to.get(to)||RATE.to.set(to,[]).get(to)).push(now); }
 // One verification child at a time (each ~250 MB); up to 10 waiting, beyond that answer "busy".
 let verifyChain = Promise.resolve(), verifyWaiting = 0;
