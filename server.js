@@ -17,6 +17,7 @@ const PUBLIC_URL= (process.env.PUBLIC_URL || '').replace(/\/$/, '');
 const RESEND_KEY= process.env.RESEND_API_KEY || '';
 const ADMIN_TOKEN= process.env.ADMIN_TOKEN || '';                      // protects /visitors export (visitor e-mails = personal data)
 const FROM_EMAIL= process.env.FROM_EMAIL || 'Seixos <onboarding@resend.dev>';
+const REPLY_TO  = process.env.REPLY_TO || '';                         // where visitors' replies go (orders for prints/frames); the sender's domain receives no mail
 const TTL_HOURS = parseInt(process.env.TTL_HOURS || '0', 10);          // 0 = keep forever (archive)
 const MAX_CONC  = parseInt(process.env.MAX_CONCURRENT || '1', 10);     // parallel renders (each ~6-9GB at 4K). 1 = safe on 16GB; bump via env if needed.
 const HEAP_MB   = parseInt(process.env.WORKER_HEAP_MB || '7000', 10);  // V8 heap cap per render worker (4K needs a lot)
@@ -226,7 +227,9 @@ btn.addEventListener('click', async function(){ hint.textContent=S.preparing;
 // "just generated". The same template is used to RE-SEND pebbles whose original render failed, sometimes
 // weeks later (see recover-all.js), and telling someone they *just* made something three weeks after
 // their visit reads as careless - especially to a visitor we already failed once. Keep it tenseless.
-function emailHtml(base, key, traits, lang, screen){   // screen=true: the 1920-px image from the device (not print quality)
+function emailHtml(base, key, traits, lang, screen, codigo){   // screen=true: the 1920-px image from the device (not print quality)
+  // Dez 2026: o quiosque está na Casa NUA no Futuro Mercado. O e-mail leva o código único do Seixo e
+  // convida a responder para encomendar impressão/quadro ou pedir outro Seixo (Reply-To: REPLY_TO).
   const EN = lang==='en';
   const img = base+'/img/'+key;
   const pal = (traits && traits.Palette) ? (EN ? traits.Palette : (PALETTE_PT[traits.Palette]||traits.Palette)) : '';
@@ -234,34 +237,47 @@ function emailHtml(base, key, traits, lang, screen){   // screen=true: the 1920-
   const detail = (pal||sz) ? (' (' + (EN
       ? [pal?('palette '+pal):'', sz?('size '+sz):''].filter(Boolean).join(', ')
       : [pal?('paleta '+pal):'', sz?('tamanho '+sz):''].filter(Boolean).join(', ')) + ')') : '';
+  const cod = codigo ? `<strong>${codigo}</strong>` : '';
   const t = EN ? {
+    kicker:'Casa NUA · Futuro Mercado',
     h1:'Your Pebble has arrived 🪨',
-    p1:`Thank you for visiting the <strong>Domínio Público gallery</strong> at <strong>Casa NUA</strong> in Formosa, in the heart of São Paulo. You generated a unique Pebble${detail} — it is attached to this e-mail${screen ? '' : ' in <strong>high resolution</strong>'}.`,
+    p1:`Thank you for visiting <strong>Casa NUA</strong> at <strong>Futuro Mercado</strong>! You generated a unique Pebble${detail}, and it is attached to this e-mail${screen ? '' : ' in <strong>high resolution</strong>'}.`,
+    codLab:'Your unique Pebble', codHint:'Keep this code: it lets us find your Pebble any time.',
+    h2o:'Want it printed or framed?',
+    po:`Just <strong>reply to this e-mail</strong>, any time, if you would like to order a <strong>print</strong> or a <strong>framed piece</strong> of your Pebble, or if you would like us to generate another one for you.${cod ? ' Mention the code '+cod+'.' : ''} We will get back to you.`,
     h2a:'What you just created',
-    p2:`<strong>Pebbles</strong> is a generative <strong>on-chain</strong> artwork by <strong>Zeblocks</strong>, in the <strong>public domain (CC0)</strong> — free for anyone to use, remix, print, and build upon, without asking permission. The algorithm that draws each Pebble lives on the Ethereum blockchain, and each combination is unique. The <strong>1,000 Pebbles</strong> you saw in the exhibition are the original NFTs, but the algorithm allows the creation of <strong>infinite</strong> new works like the one you just created, always unique!`,
+    p2:`<strong>Pebbles</strong> is a generative <strong>on-chain</strong> artwork by <strong>Zeblocks</strong>, in the <strong>public domain (CC0)</strong>: free for anyone to use, remix, print and build upon, without asking permission. The algorithm that draws each Pebble lives on the Ethereum blockchain. The <strong>1,000 original Pebbles</strong> are NFTs, but the algorithm can create <strong>infinite</strong> new works like yours, each one unique.`,
     h2b:'About Casa NUA',
-    p3:`Casa NUA is a decentralized digital art museum in São Paulo. At <strong>Galeria Domínio Público</strong> we exhibit exclusively <strong>CC0</strong> NFT art, in partnership with the <strong>6529</strong> network — a movement for truly decentralized, public-domain art and ownership.`,
+    p3:`Casa NUA is a decentralized digital art museum in São Paulo. Its <strong>Galeria Domínio Público</strong> shows only <strong>CC0</strong> NFT art, in partnership with the <strong>6529</strong> network, a movement for truly decentralized, public-domain art and ownership.`,
     h2c:'Follow Casa NUA on Instagram',
-    p4:`Follow exhibitions, artists, and behind-the-scenes at <a href="https://instagram.com/nua.casa" style="color:#9a8038"><strong>@nua.casa</strong></a>.`,
-    foot:'Casa NUA · Domínio Público · São Paulo · This Pebble is CC0 — it is yours to keep, print, and share.',
+    p4:`Exhibitions, artists and behind the scenes at <a href="https://instagram.com/nua.casa" style="color:#9a8038"><strong>@nua.casa</strong></a>.`,
+    foot:'Casa NUA · Futuro Mercado · São Paulo · This Pebble is CC0: it is yours to keep, print and share.',
     imgAlt:'Your Pebble'
   } : {
+    kicker:'Casa NUA · Futuro Mercado',
     h1:'Seu Seixo chegou 🪨',
-    p1:`Obrigado por visitar a <strong>galeria Domínio Público</strong> da <strong>Casa NUA</strong> na Formosa, no coração de São Paulo. Você gerou um Seixo único${detail} — ele está em anexo neste e-mail${screen ? '' : ' em <strong>alta resolução</strong>'}.`,
+    p1:`Obrigado pela visita à <strong>Casa NUA</strong> no <strong>Futuro Mercado</strong>! Você gerou um Seixo único${detail}, e ele está em anexo neste e-mail${screen ? '' : ' em <strong>alta resolução</strong>'}.`,
+    codLab:'Seu Seixo único', codHint:'Guarde este código: com ele encontramos o seu Seixo a qualquer momento.',
+    h2o:'Quer o seu Seixo impresso ou emoldurado?',
+    po:`É só <strong>responder a este e-mail</strong>, a qualquer momento, se quiser encomendar uma <strong>impressão</strong> ou um <strong>quadro</strong> do seu Seixo, ou se quiser que a gente gere outro para você.${cod ? ' Informe o código '+cod+'.' : ''} Entraremos em contato.`,
     h2a:'O que você acabou de criar',
-    p2:`<strong>Seixos (Pebbles)</strong> é uma obra generativa <strong>on-chain</strong> de <strong>Zeblocks</strong>, em <strong>domínio público (CC0)</strong> — livre para qualquer pessoa usar, remixar, imprimir e construir em cima, sem pedir permissão. O algoritmo que desenha cada Seixo vive na blockchain Ethereum, e cada combinação é única. As <strong>1.000 Pebbles</strong> que você viu na exposição são os NFTs originais, mas o algoritmo permite a criação de <strong>infinitas</strong> novas obras como a que você acabou de criar, sempre únicas!`,
+    p2:`<strong>Seixos (Pebbles)</strong> é uma obra generativa <strong>on-chain</strong> de <strong>Zeblocks</strong>, em <strong>domínio público (CC0)</strong>: livre para qualquer pessoa usar, remixar, imprimir e construir em cima, sem pedir permissão. O algoritmo que desenha cada Seixo vive na blockchain Ethereum. As <strong>1.000 Pebbles originais</strong> são NFTs, mas o algoritmo permite criar <strong>infinitas</strong> obras novas como a sua, sempre únicas.`,
     h2b:'Sobre a Casa NUA',
-    p3:`A Casa NUA é um museu de arte digital descentralizada em São Paulo. Na <strong>Galeria Domínio Público</strong> exibimos exclusivamente arte NFT em <strong>CC0</strong>, em parceria com a rede <strong>6529</strong> — um movimento por arte e propriedade verdadeiramente descentralizadas e de domínio público.`,
+    p3:`A Casa NUA é um museu de arte digital descentralizada em São Paulo. Na <strong>Galeria Domínio Público</strong> exibimos exclusivamente arte NFT em <strong>CC0</strong>, em parceria com a rede <strong>6529</strong>, um movimento por arte e propriedade verdadeiramente descentralizadas e de domínio público.`,
     h2c:'Siga a Casa NUA no Instagram',
-    p4:`Acompanhe exposições, artistas e bastidores em <a href="https://instagram.com/nua.casa" style="color:#9a8038"><strong>@nua.casa</strong></a>.`,
-    foot:'Casa NUA · Domínio Público · São Paulo · Este Seixo é CC0 — é seu para guardar, imprimir e compartilhar.',
+    p4:`Exposições, artistas e bastidores em <a href="https://instagram.com/nua.casa" style="color:#9a8038"><strong>@nua.casa</strong></a>.`,
+    foot:'Casa NUA · Futuro Mercado · São Paulo · Este Seixo é CC0: é seu para guardar, imprimir e compartilhar.',
     imgAlt:'Seu Seixo'
   };
+  const temResposta = !!REPLY_TO;   // sem endereço de resposta configurado, o convite a responder não aparece
   return `<div style="font-family:-apple-system,Helvetica,Arial,sans-serif;max-width:560px;margin:0 auto;color:#1d1d1f;line-height:1.55">
-  <p style="font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#9a8038;margin:0 0 6px">Casa NUA · Domínio Público</p>
+  <p style="font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#9a8038;margin:0 0 6px">${t.kicker}</p>
   <h1 style="font-size:23px;margin:0 0 14px">${t.h1}</h1>
   <p>${t.p1}</p>
+  ${codigo ? `<div style="text-align:center;margin:18px 0;padding:14px 10px;border:1px solid #e6dcc0;border-radius:12px;background:#fbf8f0"><p style="margin:0;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#9a8038">${t.codLab}</p><p style="margin:2px 0 4px;font-size:32px;font-weight:800;letter-spacing:.1em;font-family:Menlo,Consolas,monospace">${codigo}</p><p style="margin:0;font-size:12px;color:#8a8a8a">${t.codHint}</p></div>` : ''}
   <p style="text-align:center;margin:18px 0"><img src="${img}" alt="${t.imgAlt}" style="width:100%;max-width:420px;border-radius:10px"/></p>
+  ${temResposta ? `<h2 style="font-size:17px;margin:24px 0 8px">${t.h2o}</h2>
+  <p>${t.po}</p>` : ''}
   <h2 style="font-size:17px;margin:24px 0 8px">${t.h2a}</h2>
   <p>${t.p2}</p>
   <h2 style="font-size:17px;margin:24px 0 8px">${t.h2b}</h2>
@@ -269,7 +285,7 @@ function emailHtml(base, key, traits, lang, screen){   // screen=true: the 1920-
   <h2 style="font-size:17px;margin:24px 0 8px">${t.h2c}</h2>
   <p>${t.p4}</p>
   <p style="text-align:center;margin:14px 0"><a href="https://instagram.com/nua.casa"><img src="${base}/ig-qr.png" alt="Instagram @nua.casa — Casa NUA" style="width:190px;height:190px;border-radius:14px"/></a></p>
-  <p style="margin-top:18px">🔗 <a href="https://dominiopublico.nua.casa" style="color:#9a8038">dominiopublico.nua.casa</a> &nbsp;·&nbsp; <a href="https://6529.io" style="color:#9a8038">6529.io</a></p>
+  <p style="margin-top:18px">🔗 <a href="https://nua.casa" style="color:#9a8038">nua.casa</a> &nbsp;·&nbsp; <a href="https://6529.io" style="color:#9a8038">6529.io</a></p>
   <p style="font-size:12px;color:#9b9b9b;margin-top:26px;border-top:1px solid #eee;padding-top:14px">${t.foot}</p>
 </div>`;
 }
@@ -305,7 +321,32 @@ function geradoLimpo(b){
     for (const k of Object.keys(b.traits)) { if (++m > 16) break; const v = b.traits[k]; if (/^[A-Za-z ]{1,20}$/.test(k) && (typeof v === 'string' || typeof v === 'number')) t[k] = String(v).slice(0,40); }
     out.traits = t; }
   if (ev === 'salvo') { const h = parseInt(b.h,10); if (h > 0 && h <= 20000) out.h = h; }
+  if (typeof b.codigo === 'string' && /^[A-Z]{2}-\d{4}$/.test(b.codigo)) out.codigo = b.codigo;
   return out;
+}
+// ---- /codigo: the visitor's unique code, e.g. "JU-9426" (Dec 2026) ----
+// Given when the visitor taps "Levar meu Seixo": 2 letters + 4 digits (no I/O, so nobody misreads 0/1).
+// One code per pebble (same {hash, genome, mint} -> same code, even if they tap again); never reused.
+// Lets a buyer note it down at the fair and lets Casa NUA find the pebble later for print.
+const CODIGOS_FILE = path.join(STORE, '_codigos.jsonl');
+const COD = { porSig:new Map(), porCod:new Map(), d:'', n:0 };
+function codSig(r){ return r.hash + '|' + JSON.stringify(r.genome) + '|' + r.mint; }
+try { for (const ln of fs.readFileSync(CODIGOS_FILE,'utf8').split('\n')) { if (!ln) continue;
+  try { const r = JSON.parse(ln); COD.porSig.set(codSig(r), r.codigo); COD.porCod.set(r.codigo, r); } catch(e){} } } catch(e){}
+function novoCodigo(){ const L='ABCDEFGHJKLMNPQRSTUVWXYZ';
+  for (let i = 0; i < 1000; i++) { const b = crypto.randomBytes(4);
+    const c = L[b[0]%24] + L[b[1]%24] + '-' + String(b.readUInt16BE(2) % 10000).padStart(4,'0');
+    if (!COD.porCod.has(c)) return c; }
+  throw new Error('no free code'); }
+function codigoPara(r){
+  const sig = codSig(r); const ja = COD.porSig.get(sig); if (ja) return ja;
+  const d = new Date().toISOString().slice(0,10); if (COD.d !== d) { COD.d = d; COD.n = 0; }
+  if (COD.n >= 20000) return null; COD.n++;
+  const codigo = novoCodigo();
+  const rec = Object.assign({ ts:new Date().toISOString(), codigo }, { hash:r.hash, genome:r.genome, mint:r.mint }, r.traits ? { traits:r.traits } : {});
+  fs.appendFileSync(CODIGOS_FILE, JSON.stringify(rec)+'\n');
+  COD.porSig.set(sig, codigo); COD.porCod.set(codigo, rec);
+  return codigo;
 }
 // One verification child at a time (each ~250 MB); up to 10 waiting, beyond that answer "busy".
 let verifyChain = Promise.resolve(), verifyWaiting = 0;
@@ -374,6 +415,19 @@ const server = http.createServer(async (req, res) => {
     cors(res); res.writeHead(200,{'content-type':'application/x-ndjson; charset=utf-8'}); return res.end(txt);
   }
 
+  if (u.pathname === '/codigo' && req.method === 'POST') {           // the visitor's unique code for this pebble (same pebble -> same code)
+    const b = await readBodyLimited(req, 4096);
+    const r = geradoLimpo(Object.assign({}, b || {}, { ev:'gerado' }));
+    if (!r) return json(res, 400, { error:'bad' });
+    let codigo; try { codigo = codigoPara(r); } catch(e){ process.stderr.write('[codigo] '+String(e)+'\n'); return json(res, 500, { error:'write' }); }
+    if (!codigo) return json(res, 429, { error:'day' });
+    return json(res, 200, { codigo });
+  }
+  if (u.pathname === '/codigos.jsonl') {                              // PROTECTED export (token)
+    if (!ADMIN_TOKEN || u.searchParams.get('token') !== ADMIN_TOKEN) { cors(res); res.writeHead(403); return res.end('forbidden'); }
+    let txt=''; try { txt = fs.readFileSync(CODIGOS_FILE,'utf8'); } catch(e){}
+    cors(res); res.writeHead(200,{'content-type':'application/x-ndjson; charset=utf-8'}); return res.end(txt);
+  }
   if (u.pathname === '/renders.jsonl') {                              // PROTECTED recovery export (token) \u2014 every render + e-mail request incl. the ones whose render FAILED
     if (!ADMIN_TOKEN || u.searchParams.get('token') !== ADMIN_TOKEN) { cors(res); res.writeHead(403); return res.end('forbidden'); }
     let lines=[]; try { lines = fs.readFileSync(RENDERS_FILE,'utf8').split('\n').filter(Boolean); } catch(e){}
@@ -433,7 +487,8 @@ const server = http.createServer(async (req, res) => {
       const buf = Buffer.from(b.jpeg.replace(/^data:image\/jpeg;base64,/, ''), 'base64');
       if (buf.length < 20000 || buf.length > 4.5*1024*1024 || buf[0]!==0xFF || buf[1]!==0xD8 || buf[2]!==0xFF) return json(res, 400, { error:'not a jpeg' });
       const key = crypto.randomBytes(8).toString('hex') + '.jpg';
-      logRec({ type:'email', src:'device', key, email:to, hash:b.hash, genome:b.genome, mint:b.mint||'MemeMaxis', lang:b.lang||null });   // recovery record first, as before
+      const cod = (typeof b.codigo === 'string' && /^[A-Z]{2}-\d{4}$/.test(b.codigo)) ? b.codigo : null;
+      logRec({ type:'email', src:'device', key, email:to, hash:b.hash, genome:b.genome, mint:b.mint||'MemeMaxis', lang:b.lang||null, codigo:cod });   // recovery record first, as before
       const tmp = path.join(STORE, key + '.up');
       fs.writeFileSync(tmp, buf);
       let v;
@@ -450,12 +505,13 @@ const server = http.createServer(async (req, res) => {
       const base = baseUrl(req);
       const r = await fetch('https://api.resend.com/emails', { method:'POST',
         headers:{ 'authorization':'Bearer '+RESEND_KEY, 'content-type':'application/json' },
-        body: JSON.stringify({ from: FROM_EMAIL, to, subject: (b.lang==='en' ? 'Your Pebble — Casa NUA · Domínio Público' : 'Seu Seixo — Casa NUA · Domínio Público'),
-          html: emailHtml(base, key, v.traits, b.lang, true), attachments: [{ filename: fileNameFor(key), content: buf.toString('base64') }] }) });
+        body: JSON.stringify({ from: FROM_EMAIL, to, subject: (b.lang==='en' ? 'Your Pebble'+(cod?' '+cod:'')+' — Casa NUA at Futuro Mercado' : 'Seu Seixo'+(cod?' '+cod:'')+' — Casa NUA no Futuro Mercado'),
+          ...(REPLY_TO ? { reply_to: REPLY_TO } : {}),
+          html: emailHtml(base, key, v.traits, b.lang, true, cod), attachments: [{ filename: fileNameFor(key), content: buf.toString('base64') }] }) });
       const j = await r.json().catch(()=>({}));
       if (!r.ok) { process.stderr.write('[email-img] resend fail '+JSON.stringify(j)+'\n'); return json(res, 502, { error:'resend failed' }); }
       try { fs.appendFileSync(VISITORS_FILE, JSON.stringify({ ts:new Date().toISOString(), createdAt, seq, key, email:to,
-        palette:(v.traits&&v.traits.Palette)||null, size:(v.traits&&v.traits.Size)||null, filename:fileNameFor(key), src:'device' })+'\n'); }
+        palette:(v.traits&&v.traits.Palette)||null, size:(v.traits&&v.traits.Size)||null, filename:fileNameFor(key), src:'device', codigo:cod })+'\n'); }
       catch(e){ process.stderr.write('[visitors] '+String(e)+'\n'); }
       return json(res, 200, { ok:true });
     } catch (e) { process.stderr.write('[email-img] ERROR '+String(e&&e.stack||e)+'\n'); return json(res, 500, { error:'internal' }); }
